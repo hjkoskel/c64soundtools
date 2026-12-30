@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>c64snd: sounds for the Commodore 64</title>
+<meta name="description" content="Turn recordings, modules and MIDI files into samples, sound effects and music for the Commodore 64, in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%236c5eb5' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23352879' d='M2 2h12v12H2z'/%3E%3Cpath fill='%239ad284' d='M3 7h2v2H3zM5 5h2v6H5zM7 3h2v10H7zM9 6h2v4H9zM11 7h2v2h-2z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="web/style.css">
+</head>
+<body>
+<header>
+  <h1>c64snd</h1>
+  <p>Give it a sound and get it back in a form that a Commodore 64 can play. Your file stays in this browser.</p>
+</header>
+
+<main>
+  <section id="monitor" class="monitor" aria-label="Your sound">
+    <div class="screen">
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <p class="lane lane-a" id="lane-a" hidden>Recording</p>
+      <p class="lane lane-b" id="lane-b" hidden>Commodore 64</p>
+      <div class="ask" id="ask">
+        <p class="ask-title">Drop a sound here</p>
+        <label class="key"><input type="file" id="file" class="unseen">Choose a file</label>
+        <p>WAV, MP3, Ogg, FLAC, MOD, S3M or MIDI</p>
+      </div>
+      <p class="score" id="score" hidden></p>
+    </div>
+  </section>
+
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <section id="source" class="source" aria-label="The part to use" hidden>
+    <p class="file"><strong id="file-name"></strong> <span id="file-info"></span></p>
+    <button type="button" class="key light" id="other">Open another file</button>
+    <div class="part" id="part">
+      <label>Start <input id="start" type="text" autocomplete="off" spellcheck="false"></label>
+      <label>End <input id="end" type="text" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="key" id="play-a">Play recording</button>
+      <button type="button" class="key light" id="all">Use all of it</button>
+    </div>
+    <details id="contents" hidden><summary>What is in this file</summary><pre id="contents-text"></pre></details>
+  </section>
+
+  <div class="desk">
+    <form id="form" hidden>
+      <fieldset class="kinds">
+        <legend>Turn it into</legend>
+        <label class="key latch"><input type="radio" name="as" value="samples" class="unseen">Samples</label>
+        <label class="key latch"><input type="radio" name="as" value="effect" class="unseen">Sound effect</label>
+        <label class="key latch"><input type="radio" name="as" value="music" class="unseen">Music</label>
+      </fieldset>
+
+      <div data-for="samples">
+        <p>The recording itself, in 4 bits. Best for speech. It keeps the processor busy while it plays, more so at a high rate.</p>
+        <label class="field"><span>Compression</span>
+          <select name="codec">
+            <option value="">Choose the best</option>
+            <option value="pcm4">None: 2 samples per byte (pcm4)</option>
+            <option value="vq">Patterns: for longer clips (vq)</option>
+            <option value="step2">Steps: 3.5 samples per byte (step2)</option>
+          </select></label>
+        <label class="field"><span>Samples per second</span>
+          <input name="rate" type="number" min="1000" max="8000" step="1" placeholder="as many as possible" list="rates"></label>
+        <datalist id="rates"><option>4000</option><option>5000</option><option>6000</option><option>7000</option><option>8000</option></datalist>
+        <label class="field"><span>Use at most, bytes</span><input name="budget" type="number" min="0" max="50000" step="1" placeholder="no limit"></label>
+      </div>
+
+      <div data-for="effect">
+        <p>The sound chip imitates the recording. Takes only 12 to 40 bytes. Best for shots, hits and beeps of up to two seconds.</p>
+        <label class="field"><span>Detail</span>
+          <select name="fit">
+            <option value="1">One tone or noise</option>
+            <option value="2" selected>Two in a row</option>
+            <option value="3">Three in a row</option>
+            <option value="4">Four in a row, slow to find</option>
+          </select></label>
+        <label class="field"><span>Priority, 0 to 255</span><input name="priority" type="number" min="0" max="255" step="1" value="50" required></label>
+      </div>
+
+      <div data-for="music">
+        <p id="music-text"></p>
+        <label class="field"><span>The voices play</span>
+          <select name="reduce">
+            <option value="melody-bass-arp">Melody, bass, chords, drums</option>
+            <option value="melody-bass-drums">Melody, bass, drums</option>
+            <option value="melody-bass-harmony">Melody, bass, second melody</option>
+            <option value="dynamic">Every note in any free voice</option>
+            <option value="fixed">What the table says</option>
+          </select></label>
+        <label class="field"><span>Voices</span>
+          <select name="voices"><option value="3">All three</option><option value="2">Two, one stays free for effects</option></select></label>
+        <label class="field"><span>Transpose, semitones</span><input name="transpose" type="number" min="-36" max="36" step="1" value="0" required></label>
+        <label class="field" data-recording><span>Beats per minute</span><input name="bpm" type="number" min="30" max="300" step="any" placeholder="find it"></label>
+        <label class="check" data-recording><input name="free" type="checkbox"> Keep the timing as played</label>
+        <label class="check"><input name="loop" type="checkbox"> Start again at the end</label>
+
+        <section class="tracks" aria-labelledby="tracks-title">
+          <div class="tracks-head">
+            <h3 id="tracks-title">Tracks</h3>
+            <button type="button" class="key light" id="reset" hidden>Back to the defaults</button>
+          </div>
+          <p id="tracks-wrong" hidden></p>
+          <table id="tracks">
+            <thead><tr><th scope="col" id="tracks-what">Track</th><th scope="col">Role</th><th scope="col">Sound</th><th scope="col">Semitones</th><th scope="col" class="voice">Voice</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </section>
+      </div>
+
+      <details class="advanced" id="advanced"><summary>Advanced</summary>
+        <div data-for="samples">
+          <label class="field"><span>Samples per byte, with patterns</span><input name="per_byte" type="number" min="3" max="16" step="1" placeholder="choose the best"></label>
+        </div>
+        <div data-for="music">
+          <div data-module>
+            <label class="field"><span>Start at position</span><input name="first" type="number" min="0" step="1" placeholder="0"></label>
+            <label class="field"><span>Stop before position</span><input name="last" type="number" min="1" step="1"></label>
+          </div>
+          <label class="field" data-recording><span>How sure a note must be, 0 to 1</span><input name="threshold" type="number" min="0.05" max="0.95" step="0.05" value="0.3" required></label>
+          <label class="field"><span>Time grid, in ticks of the file</span><input name="grid" type="number" min="1" step="1"></label>
+          <p class="aside" id="grid-text"></p>
+          <label class="field"><span>Fill gaps in the melody after, seconds</span><input name="hold" type="number" min="0.05" max="60" step="0.05" value="0.5" required></label>
+          <p class="aside">With tracks that have the role “Melody in gaps”.</p>
+          <label class="check" data-notes><input name="steady" type="checkbox"> <span>One steady tempo<span id="tempos"></span></span></label>
+          <label class="check"><input name="no_drums" type="checkbox"> Leave out the drums</label>
+          <label class="check"><input name="keep_pitch" type="checkbox"> Keep the original octaves</label>
+          <label class="check"><input name="no_parts" type="checkbox"> Write repeats out: more data, but the player can be smaller</label>
+        </div>
+        <label class="field"><span>Memory segment, for ca65</span><input name="segment" type="text" maxlength="30" pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _" placeholder="RODATA" autocomplete="off" spellcheck="false"></label>
+      </details>
+
+      <label class="field"><span>Name in the program</span><input name="name" type="text" maxlength="30" autocomplete="off" spellcheck="false" required></label>
+      <p class="hint" id="hint" hidden></p>
+
+      <div class="go">
+        <button type="submit" class="key wide" id="convert">Convert</button>
+        <button type="button" class="key light" id="stop" hidden></button>
+        <span id="progress" role="status"></span>
+      </div>
+    </form>
+
+    <section id="result" class="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title"></h2>
+      <div class="listen">
+        <button type="button" class="key" id="play-b">Play C64 version</button>
+        <label>Sound chip <select id="chip"><option value="6581">6581, older</option><option value="8580">8580, newer</option></select></label>
+        <label>Machine <select id="system"><option value="pal">PAL</option><option value="ntsc">NTSC</option></select></label>
+      </div>
+      <ul id="notes" class="notes"></ul>
+      <h3>Download</h3>
+      <p><button type="button" class="key wide" data-ext=".zip">Everything, with player (.zip)</button></p>
+      <label class="field"><span>Assembler</span>
+        <select id="assembler">
+          <option value="ca65">ca65, for cc65</option><option value="64tass">64tass</option><option value="acme">ACME</option><option value="kickass">KickAssembler</option>
+        </select></label>
+      <ul id="downloads" class="downloads"></ul>
+      <details><summary>Use it in a cc65 program</summary>
+        <p>Unpack the .zip file and compile <code>main.c</code> in it:</p>
+        <pre id="build"></pre><pre id="usage"></pre>
+        <div id="spare-box" hidden>
+          <p>This tune does not use all of the player. To save memory, add this to the command:</p>
+          <pre id="spare"></pre>
+        </div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p><a href="https://github.com/hjkoskel/c64soundtools">Source code, command line program and Go library</a></p>
+  <p>MIT licence. <a href="web/licenses.txt">Licences of the parts by others</a></p>
+</footer>
+<noscript><p class="message">This page needs JavaScript and WebAssembly.</p></noscript>
+<script src="web/app.js"></script>
+</body>
+</html>
